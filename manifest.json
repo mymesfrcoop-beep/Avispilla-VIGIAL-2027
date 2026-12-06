@@ -1,0 +1,17 @@
+{
+  "name": "Avispilla del almendro · VIGIAL 2027",
+  "short_name": "Avispilla",
+  "description": "Registro en campo de muestreos de avispilla del almendro: estado evolutivo y emergencia de adultos.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4efe4",
+  "theme_color": "#3f4d27",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
