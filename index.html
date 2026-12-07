@@ -317,7 +317,7 @@ code{font-size:12px;word-break:break-all;background:#efe6d2;padding:2px 4px;bord
 // Pega aquí la URL completa del despliegue de Apps Script (termina en /exec).
 // Si la dejas vacía, la app pedirá la URL en Ajustes (⚙).
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz1sfROeoqNAgbamIheJOPTsZWpwOdPEJxUssFrexI1ccnyP4pHjmlx9Qpohulgsq06/exec';
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 const MIN_AVISPILLA = 10;
 const TOTAL_EMER = 20;   // nº fijo de almendras en el seguimiento de emergencia
 const ESTADIOS = [
@@ -369,17 +369,44 @@ async function comprimir(file, max = 1600, q = 0.75){
 
 /* ===================== BASE DE DATOS LOCAL (IndexedDB) ===================== */
 const DB = {
-  db: null,
-  open(){ return new Promise((res, rej) => {
-    const r = indexedDB.open('avispilla-vigial', 1);
-    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('registros', {keyPath:'id'}); d.createObjectStore('kv'); };
-    r.onsuccess = () => { this.db = r.result; res(); }; r.onerror = () => rej(r.error);
-  });},
-  tx(store, mode, fn){ return new Promise((res, rej) => {
+  // iPhone (Safari) cierra la base de datos cuando la app pasa a segundo plano:
+  // se reabre sola y se reintenta la operación.
+  db: null, abriendo: null,
+  open(){
+    if (this.db) return Promise.resolve(this.db);
+    if (this.abriendo) return this.abriendo;
+    this.abriendo = new Promise((res, rej) => {
+      const r = indexedDB.open('avispilla-vigial', 1);
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('registros', {keyPath:'id'}); d.createObjectStore('kv'); };
+      r.onsuccess = () => {
+        const d = r.result;
+        d.onclose = () => { if (this.db === d) this.db = null; };
+        d.onversionchange = () => { try{ d.close(); }catch(e){} if (this.db === d) this.db = null; };
+        this.db = d; this.abriendo = null; res(d);
+      };
+      r.onerror = () => { this.abriendo = null; rej(r.error); };
+      r.onblocked = () => { this.abriendo = null; rej(new Error('base de datos bloqueada')); };
+    });
+    return this.abriendo;
+  },
+  _tx(store, mode, fn){ return new Promise((res, rej) => {
     const t = this.db.transaction(store, mode); const rq = fn(t.objectStore(store)); let out;
     if (rq) rq.onsuccess = () => { out = rq.result; };
-    t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('operación cancelada'));
   });},
+  async tx(store, mode, fn){
+    let ultimoError;
+    for (let intento = 0; intento < 3; intento++){
+      try{ await this.open(); return await this._tx(store, mode, fn); }
+      catch(e){
+        ultimoError = e;
+        try{ this.db && this.db.close(); }catch(_){}
+        this.db = null; this.abriendo = null;
+        await new Promise(r => setTimeout(r, 200 * (intento + 1)));
+      }
+    }
+    throw ultimoError;
+  },
   put(store, val, key){ return this.tx(store, 'readwrite', s => key === undefined ? s.put(val) : s.put(val, key)); },
   get(store, key){ return this.tx(store, 'readonly', s => s.get(key)); },
   all(store){ return this.tx(store, 'readonly', s => s.getAll()); },
@@ -1010,7 +1037,7 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('input', e => { if (e.target.id === 'resBuscar'){ resBusca = e.target.value; const pos = e.target.selectionStart; pintarRes(); const i = $('#resBuscar'); i.focus(); i.setSelectionRange(pos, pos); } });
 window.addEventListener('online', () => { sincronizar(false); actualizarCfg(false); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(false); else guardarDraft(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ if (DB.db){ try{ DB.db.transaction('kv').abort(); }catch(e){ DB.db = null; } } DB.open().catch(() => {}); sincronizar(false); } else guardarDraft(); });
 window.addEventListener('pagehide', guardarDraft);
 setInterval(() => { if (nPend) sincronizar(false); }, 120000);
 

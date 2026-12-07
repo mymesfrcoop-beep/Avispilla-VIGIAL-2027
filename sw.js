@@ -1,6 +1,6 @@
 // Service worker: permite abrir la app sin cobertura.
 // Al publicar una versión nueva de la app, cambia el número de CACHE.
-const CACHE = 'avispilla-v1.4.0';
+const CACHE = 'avispilla-v1.4.1';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
